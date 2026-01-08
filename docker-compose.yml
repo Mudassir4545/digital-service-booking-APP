@@ -1,0 +1,61 @@
+version: '3.8'
+
+services:
+  # Main application
+  app:
+    build: .
+    container_name: volvo-chatbot
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./app:/app/app
+      - ./.env:/app/.env
+    environment:
+      - USE_MOCK_API=true
+      - DEBUG=true
+      - LOG_LEVEL=INFO
+    depends_on:
+      - redis
+    networks:
+      - volvo-network
+    restart: unless-stopped
+
+  # Redis (for production state management)
+  redis:
+    image: redis:7-alpine
+    container_name: volvo-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    networks:
+      - volvo-network
+    restart: unless-stopped
+    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:-your_redis_password}
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-your_redis_password}", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # Redis Commander (Web UI to view Redis data)
+  redis-commander:
+    image: rediscommander/redis-commander:latest
+    container_name: volvo-redis-commander
+    environment:
+      - REDIS_HOSTS=local:redis:6379:0:${REDIS_PASSWORD:-your_redis_password}
+    ports:
+      - "8081:8081"
+    networks:
+      - volvo-network
+    depends_on:
+      - redis
+    restart: unless-stopped
+
+networks:
+  volvo-network:
+    driver: bridge
+
+volumes:
+  redis-data:
+    driver: local
